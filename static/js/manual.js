@@ -1,7 +1,7 @@
 // manual.js — Manual upload & generation page
 import { apiGet, apiPostForm, setupDropZone, toast, formatDate } from './app.js';
 
-let uploadedFiles = []; // { file, objectUrl, productId }
+let uploadedFiles = []; // { file, objectUrl }
 
 export function initManual() {
   const fileInput = document.getElementById('manual-file-input');
@@ -17,7 +17,8 @@ export function initManual() {
 
   generateBtn.addEventListener('click', startGeneration);
 
-  // Load prompts into select
+  window._manualPidInput = updateGenerateBtn;
+
   loadPrompts();
 }
 
@@ -26,7 +27,7 @@ function addFiles(files) {
   if (!imageFiles.length) { toast('Please upload image files only', 'error'); return; }
 
   imageFiles.forEach(file => {
-    uploadedFiles.push({ file, objectUrl: URL.createObjectURL(file), productId: '' });
+    uploadedFiles.push({ file, objectUrl: URL.createObjectURL(file) });
   });
 
   renderFileList();
@@ -42,29 +43,26 @@ function removeFile(idx) {
 
 function renderFileList() {
   const list = document.getElementById('manual-img-list');
+  const pidRow = document.getElementById('manual-product-id-row');
+
   if (!uploadedFiles.length) {
     list.innerHTML = '';
+    pidRow.style.display = 'none';
     return;
   }
 
+  pidRow.style.display = '';
+
   list.innerHTML = uploadedFiles.map((item, idx) => `
-    <div class="upload-img-item" id="manual-item-${idx}">
+    <div class="upload-img-item" id="manual-item-${idx}" style="align-items:center;">
       <img class="upload-img-thumb" src="${item.objectUrl}" alt="${item.file.name}" />
       <div style="flex:1;min-width:0;">
-        <div style="font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px;">${item.file.name}</div>
-        <input
-          class="form-input"
-          style="font-size:13px;padding:7px 10px;"
-          placeholder="Product ID *"
-          value="${item.productId}"
-          oninput="window._manualUpdatePid(${idx}, this.value)"
-        />
+        <div style="font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.file.name}</div>
       </div>
       <button class="upload-img-remove" onclick="window._manualRemove(${idx})" title="Remove">✕</button>
     </div>
   `).join('');
 
-  // Status overlay (if results available)
   uploadedFiles.forEach((item, idx) => {
     if (item.status) {
       const el = document.getElementById(`manual-item-${idx}`);
@@ -76,23 +74,13 @@ function renderFileList() {
   });
 }
 
-// Global handlers for inline events
 window._manualRemove = removeFile;
-window._manualUpdatePid = function(idx, val) {
-  uploadedFiles[idx].productId = val.trim();
-  updateGenerateBtn();
-};
 
 function updateGenerateBtn() {
   const btn = document.getElementById('manual-generate-btn');
-  const hasFiles = uploadedFiles.length > 0;
-  const allHavePids = uploadedFiles.every(f => f.productId.trim());
-  btn.disabled = !(hasFiles && allHavePids);
-  if (hasFiles && !allHavePids) {
-    btn.title = 'Please enter a Product ID for each image';
-  } else {
-    btn.title = '';
-  }
+  const pid = document.getElementById('manual-product-id').value.trim();
+  btn.disabled = !(uploadedFiles.length > 0 && pid);
+  btn.title = uploadedFiles.length && !pid ? 'Please enter a Product ID' : '';
 }
 
 async function startGeneration() {
@@ -100,9 +88,12 @@ async function startGeneration() {
   btn.disabled = true;
   btn.innerHTML = '<div class="spinner" style="border-color:#fff;border-top-color:rgba(255,255,255,0.4);"></div> Generating…';
 
+  const pid = document.getElementById('manual-product-id').value.trim();
+
   const fd = new FormData();
   uploadedFiles.forEach(item => fd.append('images', item.file));
-  fd.append('product_ids', uploadedFiles.map(f => f.productId).join(','));
+  // Send the same product ID for every image
+  fd.append('product_ids', uploadedFiles.map(() => pid).join(','));
 
   const promptSel = document.getElementById('manual-prompt-select');
   if (promptSel.value) fd.append('prompt_id', promptSel.value);

@@ -150,6 +150,10 @@
         </div>
         <input type="file" id="manual-file-input" accept="image/*" multiple style="display:none;" />
         <div id="manual-img-list" style="margin-top:16px;display:flex;flex-direction:column;gap:10px;"></div>
+        <div id="manual-product-id-row" style="display:none;margin-top:14px;">
+          <label class="form-label">Product ID <span style="color:#dc2626;">*</span></label>
+          <input type="text" class="form-input" id="manual-product-id" placeholder="e.g. SKU-1234" oninput="window._manualPidInput()" />
+        </div>
       </div>
 
       <!-- Prompt -->
