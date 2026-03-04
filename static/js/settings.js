@@ -7,6 +7,7 @@ export function initSettings() {
   const closeBtn = document.getElementById('settings-close');
   const saveBtn = document.getElementById('settings-save-btn');
   const testBtn = document.getElementById('settings-test-btn');
+  const listModelsBtn = document.getElementById('settings-list-models-btn');
   const toggleKeyBtn = document.getElementById('toggle-api-key');
   const startTunnelBtn = document.getElementById('tunnel-start-btn');
   const stopTunnelBtn = document.getElementById('tunnel-stop-btn');
@@ -14,6 +15,8 @@ export function initSettings() {
   const apiKeyInput = document.getElementById('settings-api-key');
   const modelInput = document.getElementById('settings-model');
   const testResult = document.getElementById('settings-test-result');
+  const modelsListEl = document.getElementById('settings-models-list');
+  const modelsItemsEl = document.getElementById('settings-models-items');
 
   // Open modal
   openBtn.addEventListener('click', () => {
@@ -38,7 +41,7 @@ export function initSettings() {
     saveBtn.textContent = 'Saving…';
     try {
       await apiPut('/api/settings', {
-        gemini_api_key: apiKeyInput.value,
+        gemini_api_key: apiKeyInput.value || undefined,
         gemini_model: modelInput.value,
       });
       toast('Settings saved', 'success');
@@ -56,11 +59,12 @@ export function initSettings() {
     testBtn.textContent = 'Testing…';
     testResult.style.display = 'none';
     try {
-      // Save current values first
-      await apiPut('/api/settings', {
-        gemini_api_key: apiKeyInput.value,
-        gemini_model: modelInput.value,
-      });
+      if (apiKeyInput.value) {
+        await apiPut('/api/settings', {
+          gemini_api_key: apiKeyInput.value,
+          gemini_model: modelInput.value,
+        });
+      }
       const res = await apiPost('/api/settings/test-api', {});
       testResult.style.display = '';
       testResult.style.color = '#15803d';
@@ -68,12 +72,67 @@ export function initSettings() {
     } catch (e) {
       testResult.style.display = '';
       testResult.style.color = '#dc2626';
-      testResult.textContent = `❌ ${e.message}`;
+      testResult.innerHTML = `❌ ${e.message}`;
     } finally {
       testBtn.disabled = false;
       testBtn.textContent = '🧪 Test Connection';
     }
   });
+
+  // List available models
+  listModelsBtn.addEventListener('click', async () => {
+    listModelsBtn.disabled = true;
+    listModelsBtn.textContent = 'Loading…';
+    modelsListEl.style.display = 'none';
+
+    try {
+      // Save key first if entered
+      if (apiKeyInput.value) {
+        await apiPut('/api/settings', { gemini_api_key: apiKeyInput.value });
+      }
+      const res = await apiGet('/api/settings/list-models');
+      renderModelsList(res.models);
+      modelsListEl.style.display = '';
+    } catch (e) {
+      toast('Failed to list models: ' + e.message, 'error');
+    } finally {
+      listModelsBtn.disabled = false;
+      listModelsBtn.textContent = '📋 List Available Models';
+    }
+  });
+
+  function renderModelsList(models) {
+    // Show models that support generateContent
+    const generateModels = models.filter(m =>
+      m.supported_actions.some(a => a.toLowerCase().includes('generate'))
+    );
+    const others = models.filter(m =>
+      !m.supported_actions.some(a => a.toLowerCase().includes('generate'))
+    );
+
+    const rows = [...generateModels, ...others].map(m => {
+      const shortName = m.name.replace('models/', '');
+      const canGenerate = m.supported_actions.some(a => a.toLowerCase().includes('generate'));
+      return `<button
+        style="text-align:left;padding:7px 10px;border-radius:6px;border:1px solid #e2e8f0;background:#fff;cursor:pointer;font-size:12px;transition:background 0.1s;display:flex;align-items:center;gap:8px;"
+        onmouseover="this.style.background='#eff6ff'"
+        onmouseout="this.style.background='#fff'"
+        onclick="window._pickModel('${shortName}')"
+      >
+        <span style="font-weight:600;flex:1;">${shortName}</span>
+        ${canGenerate ? '<span style="background:#dcfce7;color:#15803d;padding:1px 6px;border-radius:99px;font-size:11px;">generateContent</span>' : ''}
+      </button>`;
+    });
+
+    modelsItemsEl.innerHTML = rows.join('') ||
+      '<div style="font-size:13px;color:#94a3b8;padding:8px;">No models found</div>';
+  }
+
+  window._pickModel = function(name) {
+    modelInput.value = name;
+    modelsListEl.style.display = 'none';
+    toast(`Model set to: ${name}`, 'info');
+  };
 
   // Start tunnel
   startTunnelBtn.addEventListener('click', async () => {
@@ -114,9 +173,9 @@ export function initSettings() {
   async function loadSettings() {
     try {
       const res = await apiGet('/api/settings');
-      apiKeyInput.placeholder = res.gemini_api_key_set ? '●●●●●●●●●●' + (res.gemini_api_key || '') : 'AIza…';
+      apiKeyInput.placeholder = res.gemini_api_key_set ? '(API key saved — enter new key to change)' : 'AIza…';
       apiKeyInput.value = '';
-      modelInput.value = res.gemini_model || 'gemini-3-pro';
+      modelInput.value = res.gemini_model || 'gemini-2.0-flash';
       updateTunnelUI(res.tunnel_active, res.tunnel_url);
     } catch (e) {
       // ignore

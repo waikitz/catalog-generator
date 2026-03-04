@@ -4,7 +4,7 @@ import os
 
 class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-3-pro"
+    GEMINI_MODEL: str = "gemini-2.0-flash"
     DATABASE_URL: str = "sqlite:///./data/catalog.db"
     UPLOAD_DIR: str = "./uploads"
     GENERATED_DIR: str = "./generated"

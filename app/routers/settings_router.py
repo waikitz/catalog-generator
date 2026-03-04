@@ -56,6 +56,36 @@ def update_settings(data: SettingsUpdate, db: Session = Depends(get_db)):
     return {"message": "Settings updated"}
 
 
+@router.get("/list-models")
+def list_models(db: Session = Depends(get_db)):
+    """List all available Gemini models for this API key."""
+    api_key = _get_setting(db, "gemini_api_key") or app_settings.GEMINI_API_KEY
+    if not api_key:
+        raise HTTPException(status_code=400, detail="API key not configured")
+    try:
+        from google import genai
+        client = genai.Client(api_key=api_key)
+        models = client.models.list()
+        result = []
+        for m in models:
+            name = getattr(m, "name", "") or ""
+            display = getattr(m, "display_name", "") or name
+            supported = getattr(m, "supported_actions", []) or []
+            result.append({
+                "name": name,
+                "display_name": display,
+                "supported_actions": [str(a) for a in supported],
+            })
+        # Sort: generateContent-capable first
+        result.sort(key=lambda x: (
+            0 if any("generate" in a.lower() for a in x["supported_actions"]) else 1,
+            x["name"]
+        ))
+        return {"models": result}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.post("/test-api")
 def test_api(db: Session = Depends(get_db)):
     """Test Gemini API connectivity."""
@@ -67,17 +97,28 @@ def test_api(db: Session = Depends(get_db)):
 
     try:
         from google import genai
-        from google.genai import types
-
         client = genai.Client(api_key=api_key)
+
+        # First verify key works by listing models
+        models_resp = client.models.list()
+        model_names = [getattr(m, "name", "") for m in models_resp]
+
+        # Try generate with the configured model
         response = client.models.generate_content(
             model=model,
-            contents="Say 'API connection successful' in exactly those words.",
+            contents="Reply with exactly: API connection successful",
         )
         text = response.text if hasattr(response, "text") else str(response)
         return {"success": True, "model": model, "response": text[:200]}
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"API test failed: {str(e)}")
+        err = str(e)
+        # Give a helpful hint if it's a model-not-found error
+        if "not found" in err.lower() or "404" in err:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Model '{model}' not found. Use 'List Available Models' to see valid names.",
+            )
+        raise HTTPException(status_code=400, detail=f"API test failed: {err}")
 
 
 @router.post("/tunnel/start")

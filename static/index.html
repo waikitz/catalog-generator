@@ -288,14 +288,20 @@
         </div>
         <div style="margin-bottom:12px;">
           <label class="form-label">Model Name</label>
-          <input type="text" class="form-input" id="settings-model" placeholder="gemini-3-pro" />
-          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">e.g. gemini-3-pro, gemini-2.0-flash-exp</div>
+          <input type="text" class="form-input" id="settings-model" placeholder="gemini-2.0-flash" />
+          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">e.g. gemini-2.0-flash, gemini-1.5-pro</div>
         </div>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-primary btn-sm" id="settings-save-btn">💾 Save</button>
           <button class="btn btn-secondary btn-sm" id="settings-test-btn">🧪 Test Connection</button>
+          <button class="btn btn-secondary btn-sm" id="settings-list-models-btn">📋 List Available Models</button>
         </div>
         <div id="settings-test-result" style="margin-top:10px;font-size:13px;display:none;"></div>
+        <!-- Model picker -->
+        <div id="settings-models-list" style="display:none;margin-top:12px;">
+          <div style="font-size:12px;font-weight:600;color:#475569;margin-bottom:6px;">Click a model to use it:</div>
+          <div id="settings-models-items" style="display:flex;flex-direction:column;gap:4px;max-height:220px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:8px;padding:6px;"></div>
+        </div>
       </div>
 
       <hr style="border:none;border-top:1px solid #e2e8f0;margin:0 0 20px;" />
