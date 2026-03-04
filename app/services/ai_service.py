@@ -60,7 +60,10 @@ def generate_catalog_image_multi(
     response = client.models.generate_content(
         model=model_name,
         contents=[types.Content(parts=parts)],
-        config=types.GenerateContentConfig(response_modalities=["IMAGE", "TEXT"]),
+        config=types.GenerateContentConfig(
+            response_modalities=["IMAGE", "TEXT"],
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+        ),
     )
 
     generated_image_data = None
