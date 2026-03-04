@@ -59,30 +59,36 @@ def update_settings(data: SettingsUpdate, db: Session = Depends(get_db)):
 @router.get("/list-models")
 def list_models(db: Session = Depends(get_db)):
     """List all available Gemini models for this API key."""
+    import traceback
     api_key = _get_setting(db, "gemini_api_key") or app_settings.GEMINI_API_KEY
     if not api_key:
-        raise HTTPException(status_code=400, detail="API key not configured")
+        raise HTTPException(status_code=400, detail="API key not configured. Save your API key first.")
     try:
         from google import genai
         client = genai.Client(api_key=api_key)
-        models = client.models.list()
+        # Consume the pager into a list
+        all_models = list(client.models.list())
         result = []
-        for m in models:
+        for m in all_models:
             name = getattr(m, "name", "") or ""
+            if not name:
+                continue
             display = getattr(m, "display_name", "") or name
-            supported = getattr(m, "supported_actions", []) or []
+            supported = getattr(m, "supported_actions", None) or []
             result.append({
                 "name": name,
                 "display_name": display,
-                "supported_actions": [str(a) for a in supported],
+                "supported_actions": list(supported),
             })
-        # Sort: generateContent-capable first
+        # Sort: generateContent-capable first, then alphabetical
         result.sort(key=lambda x: (
-            0 if any("generate" in a.lower() for a in x["supported_actions"]) else 1,
+            0 if any("generate" in str(a).lower() for a in x["supported_actions"]) else 1,
             x["name"]
         ))
-        return {"models": result}
+        logger.info(f"Listed {len(result)} models")
+        return {"models": result, "count": len(result)}
     except Exception as e:
+        logger.error(f"list_models error: {traceback.format_exc()}")
         raise HTTPException(status_code=400, detail=str(e))
 
 

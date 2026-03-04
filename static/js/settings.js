@@ -84,17 +84,26 @@ export function initSettings() {
     listModelsBtn.disabled = true;
     listModelsBtn.textContent = 'Loading…';
     modelsListEl.style.display = 'none';
+    testResult.style.display = 'none';
 
     try {
-      // Save key first if entered
-      if (apiKeyInput.value) {
-        await apiPut('/api/settings', { gemini_api_key: apiKeyInput.value });
+      // Save key first if a new one was entered
+      if (apiKeyInput.value.trim()) {
+        await apiPut('/api/settings', {
+          gemini_api_key: apiKeyInput.value.trim(),
+          gemini_model: modelInput.value,
+        });
       }
       const res = await apiGet('/api/settings/list-models');
       renderModelsList(res.models);
       modelsListEl.style.display = '';
+      testResult.style.display = '';
+      testResult.style.color = '#15803d';
+      testResult.textContent = `✅ Found ${res.count} models. Click one below to select it.`;
     } catch (e) {
-      toast('Failed to list models: ' + e.message, 'error');
+      testResult.style.display = '';
+      testResult.style.color = '#dc2626';
+      testResult.innerHTML = `❌ List models failed: <br/><code style="font-size:11px;word-break:break-all;">${e.message}</code>`;
     } finally {
       listModelsBtn.disabled = false;
       listModelsBtn.textContent = '📋 List Available Models';
