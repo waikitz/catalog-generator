@@ -66,7 +66,8 @@ def generate_catalog_image_multi(
     generated_image_data = None
     generated_mime = "image/jpeg"
     if response.candidates:
-        for part in response.candidates[0].content.parts:
+        parts = getattr(response.candidates[0].content, "parts", None) or []
+        for part in parts:
             if hasattr(part, "inline_data") and part.inline_data:
                 if part.inline_data.mime_type.startswith("image/"):
                     generated_image_data = part.inline_data.data
