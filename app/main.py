@@ -9,6 +9,7 @@ from app.database import engine
 from app.models import Base, Prompt, AppSetting
 from app.database import SessionLocal
 from app.routers import batch, manual, prompts, history, settings_router
+from app.routers.settings_router import tunnel_start_internal, tunnel_stop_internal
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -96,4 +97,17 @@ def seed_default_prompt():
 @app.on_event("startup")
 async def startup_event():
     seed_default_prompt()
+    try:
+        url = tunnel_start_internal()
+        logger.info(f"Tunnel auto-started: {url}")
+    except Exception as e:
+        logger.warning(f"Could not auto-start tunnel: {e}")
     logger.info("Catalog Generator started successfully")
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    try:
+        tunnel_stop_internal()
+    except Exception as e:
+        logger.warning(f"Could not stop tunnel on shutdown: {e}")

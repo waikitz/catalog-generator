@@ -127,31 +127,47 @@ def test_api(db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail=f"API test failed: {err}")
 
 
-@router.post("/tunnel/start")
-def start_tunnel():
+def tunnel_start_internal() -> str:
+    """Start ngrok tunnel and return public URL. Raises on failure."""
     global _ngrok_tunnel
     if _ngrok_tunnel:
-        return {"url": _ngrok_tunnel.public_url, "message": "Tunnel already active"}
+        return _ngrok_tunnel.public_url
+    from pyngrok import ngrok
+    _ngrok_tunnel = ngrok.connect(8000, "http")
+    logger.info(f"ngrok tunnel started: {_ngrok_tunnel.public_url}")
+    return _ngrok_tunnel.public_url
+
+
+def tunnel_stop_internal():
+    """Stop ngrok tunnel if active."""
+    global _ngrok_tunnel
+    if not _ngrok_tunnel:
+        return
     try:
         from pyngrok import ngrok
+        ngrok.disconnect(_ngrok_tunnel.public_url)
+    except Exception as e:
+        logger.warning(f"Error disconnecting tunnel: {e}")
+    finally:
+        _ngrok_tunnel = None
+    logger.info("ngrok tunnel stopped")
 
-        _ngrok_tunnel = ngrok.connect(8000, "http")
-        logger.info(f"ngrok tunnel started: {_ngrok_tunnel.public_url}")
-        return {"url": _ngrok_tunnel.public_url, "message": "Tunnel started"}
+
+@router.post("/tunnel/start")
+def start_tunnel():
+    try:
+        url = tunnel_start_internal()
+        return {"url": url, "message": "Tunnel started"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to start tunnel: {str(e)}")
 
 
 @router.post("/tunnel/stop")
 def stop_tunnel():
-    global _ngrok_tunnel
     if not _ngrok_tunnel:
         return {"message": "No active tunnel"}
     try:
-        from pyngrok import ngrok
-
-        ngrok.disconnect(_ngrok_tunnel.public_url)
-        _ngrok_tunnel = None
+        tunnel_stop_internal()
         return {"message": "Tunnel stopped"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to stop tunnel: {str(e)}")
