@@ -14,4 +14,5 @@ build/
 .idea/
 .vscode/
 *.log
+server.pid
 ngrok.yml

@@ -6,8 +6,6 @@
 #   ./start.sh --host    # accessible on local network (0.0.0.0:8000)
 # ============================================================
 
-set -e
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
@@ -35,15 +33,17 @@ mkdir -p uploads generated data
 HOST="127.0.0.1"
 if [[ "$1" == "--host" || "$1" == "-h" ]]; then
   HOST="0.0.0.0"
-  echo ""
-  echo "🌐 Starting on all interfaces (accessible on your local network)"
-  echo "   Find your local IP with: ipconfig getifaddr en0"
-  echo ""
 fi
 
-echo ""
-echo "🚀 Starting CatalogGen on http://${HOST}:8000"
-echo "   Press Ctrl+C to stop"
-echo ""
+# ---- Start server in background ----
+LOG="$SCRIPT_DIR/server.log"
+nohup .venv/bin/uvicorn app.main:app --host "$HOST" --port 8000 > "$LOG" 2>&1 &
+PID=$!
+echo $PID > "$SCRIPT_DIR/server.pid"
 
-.venv/bin/uvicorn app.main:app --host "$HOST" --port 8000 --reload
+echo ""
+echo "✅ CatalogGen started (PID $PID)"
+echo "   http://${HOST}:8000"
+echo "   Logs: tail -f $LOG"
+echo "   Stop: ./stop.sh"
+echo ""
