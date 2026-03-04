@@ -71,9 +71,9 @@ async def start_batch(
     if not os.path.exists(spreadsheet_path):
         raise HTTPException(status_code=400, detail="Spreadsheet file not found. Please re-upload.")
 
-    # Parse spreadsheet
+    # Parse spreadsheet — pass upload dir so embedded Excel images are extracted
     try:
-        items = parse_spreadsheet(spreadsheet_path)
+        items = parse_spreadsheet(spreadsheet_path, extract_dir=settings.UPLOAD_DIR)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Spreadsheet parse error: {e}")
 

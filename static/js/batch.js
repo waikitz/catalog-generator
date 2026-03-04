@@ -64,17 +64,24 @@ function renderSheetPreview(data, filename) {
   const colInfo = document.getElementById('sheet-column-info');
   colInfo.innerHTML = '';
   const detected = data.detected;
-  const items = [
+  const colItems = [
     { label: 'Product ID', val: detected.product_id, req: true },
-    { label: 'Image', val: detected.image, req: false },
-    { label: 'Prompt', val: detected.prompt, req: false },
+    { label: 'Image column', val: detected.image, req: false },
+    { label: 'Prompt column', val: detected.prompt, req: false },
   ];
-  items.forEach(({ label, val, req }) => {
+  colItems.forEach(({ label, val, req }) => {
     const badge = document.createElement('span');
     badge.className = `badge ${val ? 'badge-green' : req ? 'badge-red' : 'badge-gray'}`;
     badge.textContent = val ? `✓ ${label}: "${val}"` : `${req ? '✗' : '–'} ${label}: not found`;
     colInfo.appendChild(badge);
   });
+  // Show embedded image count if any
+  if (data.embedded_images > 0) {
+    const eb = document.createElement('span');
+    eb.className = 'badge badge-blue';
+    eb.textContent = `🖼️ ${data.embedded_images} embedded image(s) detected`;
+    colInfo.appendChild(eb);
+  }
 
   // Preview table
   const thead = document.getElementById('preview-table-head');
