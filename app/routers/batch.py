@@ -197,12 +197,14 @@ def get_batch_status(job_id: int, db: Session = Depends(get_db)):
             "product_id": item.product_id,
             "status": item.status,
             "error_message": item.error_message,
+            "generated_image_id": None,
             "generated_image_filename": None,
             "thumbnail_url": None,
         }
         if item.generated_image_id:
             gi = db.query(GeneratedImage).filter(GeneratedImage.id == item.generated_image_id).first()
             if gi:
+                detail["generated_image_id"] = gi.id
                 detail["generated_image_filename"] = gi.generated_image_filename
                 detail["thumbnail_url"] = (
                     f"/generated/{gi.generated_image_filename}" if gi.generated_image_filename else None

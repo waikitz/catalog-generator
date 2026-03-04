@@ -2,29 +2,17 @@
 import { apiGet, apiPostForm, setupDropZone, toast, formatDate } from './app.js';
 
 let sheetTmpPath = null;
-let uploadedImages = [];
-let uploadedZip = null;
 let activeJobId = null;
 let pollInterval = null;
 
 export function initBatch() {
   const sheetInput = document.getElementById('sheet-file-input');
-  const imgInput = document.getElementById('img-file-input');
-  const zipInput = document.getElementById('zip-file-input');
   const startBtn = document.getElementById('batch-start-btn');
   const sheetClearBtn = document.getElementById('sheet-clear-btn');
 
   // Spreadsheet drop zone
   setupDropZone(document.getElementById('sheet-drop-zone'), files => handleSheetUpload(files[0]));
   sheetInput.addEventListener('change', () => { if (sheetInput.files[0]) handleSheetUpload(sheetInput.files[0]); });
-
-  // Image drop zone
-  setupDropZone(document.getElementById('img-drop-zone'), files => handleImagesUpload(files));
-  imgInput.addEventListener('change', () => handleImagesUpload(Array.from(imgInput.files)));
-
-  // ZIP drop zone
-  setupDropZone(document.getElementById('zip-drop-zone'), files => handleZipUpload(files[0]));
-  zipInput.addEventListener('change', () => { if (zipInput.files[0]) handleZipUpload(zipInput.files[0]); });
 
   sheetClearBtn.addEventListener('click', clearSheet);
   startBtn.addEventListener('click', startBatch);
@@ -110,18 +98,6 @@ function resetDropZone() {
   `;
 }
 
-function handleImagesUpload(files) {
-  uploadedImages = [...uploadedImages, ...files];
-  const preview = document.getElementById('batch-img-preview');
-  preview.innerHTML = `<span class="badge badge-blue">🖼️ ${uploadedImages.length} image(s) uploaded</span>`;
-}
-
-function handleZipUpload(file) {
-  uploadedZip = file;
-  const preview = document.getElementById('batch-img-preview');
-  preview.innerHTML = `<span class="badge badge-blue">📦 ZIP: ${file.name}</span>`;
-}
-
 async function startBatch() {
   if (!sheetTmpPath) return;
 
@@ -134,9 +110,6 @@ async function startBatch() {
 
   const promptSel = document.getElementById('batch-prompt-select');
   if (promptSel.value) fd.append('prompt_id', promptSel.value);
-
-  uploadedImages.forEach(img => fd.append('images', img));
-  if (uploadedZip) fd.append('images_zip', uploadedZip);
 
   try {
     const res = await apiPostForm('/api/batch/process', fd);
@@ -213,10 +186,13 @@ function updateProgressUI(data) {
     const statusCls = item.status === 'completed' ? 'success' : item.status === 'failed' ? 'error' : 'processing';
     const icon = item.status === 'completed' ? '✅' : item.status === 'failed' ? '❌' : '<div class="spinner" style="width:16px;height:16px;border-width:2px;"></div>';
     const thumb = item.thumbnail_url
-      ? `<img src="${item.thumbnail_url}" style="width:40px;height:40px;border-radius:6px;object-fit:cover;" onclick="openLightbox('${item.thumbnail_url}','${item.product_id}')" />`
+      ? `<img src="${item.thumbnail_url}" style="width:40px;height:40px;border-radius:6px;object-fit:cover;cursor:pointer;" onclick="openLightbox('${item.thumbnail_url}','${item.product_id}')" />`
       : '<div style="width:40px;height:40px;border-radius:6px;background:#e2e8f0;"></div>';
     const errText = item.error_message
       ? `<div style="font-size:11px;color:#dc2626;margin-top:2px;word-break:break-word;">${item.error_message}</div>` : '';
+    const dlBtn = item.status === 'completed' && item.generated_image_id
+      ? `<a href="/api/history/${item.generated_image_id}/download" download style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:6px;border:1px solid #2563eb;color:#2563eb;font-size:11px;font-weight:600;text-decoration:none;white-space:nowrap;background:#eff6ff;" title="Download">⬇ Download</a>`
+      : '';
     return `<div class="batch-item-row ${statusCls}">
       ${thumb}
       <div style="flex:1;min-width:0;">
@@ -224,6 +200,7 @@ function updateProgressUI(data) {
         <div style="font-size:11px;color:#64748b;">${item.status}</div>
         ${errText}
       </div>
+      ${dlBtn}
       <span>${typeof icon === 'string' && icon.startsWith('<') ? icon : icon}</span>
     </div>`;
   }).join('');
