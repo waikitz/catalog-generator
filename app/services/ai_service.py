@@ -65,20 +65,30 @@ def generate_catalog_image_multi(
 
     generated_image_data = None
     generated_mime = "image/jpeg"
+    text_response = None
     if response.candidates:
-        parts = getattr(response.candidates[0].content, "parts", None) or []
+        candidate = response.candidates[0]
+        finish_reason = getattr(candidate, "finish_reason", None)
+        logger.info(f"Multi-image response: finish_reason={finish_reason}, candidates={len(response.candidates)}")
+        parts = getattr(candidate.content, "parts", None) or []
         for part in parts:
             if hasattr(part, "inline_data") and part.inline_data:
                 if part.inline_data.mime_type.startswith("image/"):
                     generated_image_data = part.inline_data.data
                     generated_mime = part.inline_data.mime_type
                     break
+            elif hasattr(part, "text") and part.text:
+                text_response = part.text
+    else:
+        logger.warning(f"Multi-image response has no candidates. Prompt feedback: {getattr(response, 'prompt_feedback', None)}")
+
+    if text_response:
+        logger.info(f"Model text response (no image generated): {text_response[:500]}")
 
     if not generated_image_data:
-        raise ValueError(
-            "No image was returned by the AI model. "
-            "Ensure your model supports image generation output (response_modalities=['IMAGE'])."
-        )
+        detail = f'Model replied with text instead of an image: "{text_response[:200]}"' if text_response else \
+                 "No image was returned by the AI model. Ensure your model supports image generation (response_modalities=[\"IMAGE\"])."
+        raise ValueError(detail)
 
     ext_map = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
     ext = ext_map.get(generated_mime, ".jpg")
