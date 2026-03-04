@@ -140,15 +140,20 @@ async def start_batch(
         # Resolve image path
         image_path = None
         if item["image_file"]:
-            # Try direct lookup
-            image_path = image_map.get(item["image_file"])
-            if not image_path:
-                # Try without extension
-                base = os.path.splitext(item["image_file"])[0]
-                image_path = image_map.get(base)
-            if not image_path and item["image_file"].startswith(("http://", "https://")):
-                # URL - will be downloaded during processing
-                image_path = item["image_file"]
+            file_val = item["image_file"]
+            # 1. Already an existing file on disk (e.g. embedded image extracted from Excel)
+            if os.path.exists(file_val):
+                image_path = file_val
+            # 2. Lookup in manually-uploaded image map (by filename)
+            elif file_val in image_map:
+                image_path = image_map[file_val]
+            else:
+                base = os.path.splitext(file_val)[0]
+                if base in image_map:
+                    image_path = image_map[base]
+            # 3. URL — will be downloaded during background processing
+            if not image_path and file_val.startswith(("http://", "https://")):
+                image_path = file_val
 
         bi = BatchItem(
             job_id=job.id,
