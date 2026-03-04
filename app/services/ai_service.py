@@ -175,7 +175,8 @@ def generate_catalog_image(
     generated_mime = "image/jpeg"
 
     if response.candidates:
-        for part in response.candidates[0].content.parts:
+        parts = getattr(response.candidates[0].content, "parts", None) or []
+        for part in parts:
             if hasattr(part, "inline_data") and part.inline_data:
                 if part.inline_data.mime_type.startswith("image/"):
                     generated_image_data = part.inline_data.data
@@ -183,7 +184,6 @@ def generate_catalog_image(
                     break
 
     if not generated_image_data:
-        # Try to extract from response.text if it's a URL or base64
         raise ValueError(
             "No image was returned by the AI model. "
             "Ensure your model supports image generation output (response_modalities=['IMAGE'])."
