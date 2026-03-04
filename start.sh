@@ -12,13 +12,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 # ---- Python environment ----
-if [ ! -d ".venv" ]; then
+# Recreate venv if pip is missing (can happen after macOS Python updates)
+if [ ! -d ".venv" ] || ! .venv/bin/pip --version &>/dev/null; then
   echo "🐍 Creating virtual environment..."
+  rm -rf .venv
   python3 -m venv .venv
 fi
 
 echo "📦 Installing dependencies..."
-.venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q -r requirements.txt
 
 # ---- Env file ----
