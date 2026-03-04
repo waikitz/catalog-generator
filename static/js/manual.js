@@ -92,8 +92,7 @@ async function startGeneration() {
 
   const fd = new FormData();
   uploadedFiles.forEach(item => fd.append('images', item.file));
-  // Send the same product ID for every image
-  fd.append('product_ids', uploadedFiles.map(() => pid).join(','));
+  fd.append('product_id', pid);
 
   const promptSel = document.getElementById('manual-prompt-select');
   if (promptSel.value) fd.append('prompt_id', promptSel.value);

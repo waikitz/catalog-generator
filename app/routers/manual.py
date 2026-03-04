@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import GeneratedImage, AppSetting, Prompt
-from app.services.ai_service import generate_catalog_image
+from app.services.ai_service import generate_catalog_image_multi
 from app.config import settings
 
 router = APIRouter(prefix="/api/manual", tags=["manual"])
@@ -29,26 +29,17 @@ def _get_default_prompt(db: Session) -> Optional[str]:
 async def generate_manual(
     background_tasks: BackgroundTasks,
     images: List[UploadFile] = File(...),
-    product_ids: str = Form(...),
+    product_id: str = Form(...),
     custom_prompt: Optional[str] = Form(None),
     prompt_id: Optional[int] = Form(None),
     db: Session = Depends(get_db),
 ):
     """
-    Generate catalog images manually.
-    product_ids: comma-separated list matching the order of uploaded images.
+    Generate one catalog image from one or more source images sent in a single API call.
+    All uploaded images are passed together to the AI model simultaneously.
     """
     api_key = _get_setting(db, "gemini_api_key") or settings.GEMINI_API_KEY
     model_name = _get_setting(db, "gemini_model") or settings.GEMINI_MODEL
-
-    # Parse product IDs
-    pid_list = [p.strip() for p in product_ids.split(",") if p.strip()]
-
-    if len(pid_list) != len(images):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Number of product IDs ({len(pid_list)}) must match number of images ({len(images)})",
-        )
 
     # Determine prompt
     prompt_text = None
@@ -66,82 +57,85 @@ async def generate_manual(
             detail="No prompt available. Please add a default prompt in Prompt Manager.",
         )
 
-    # Save uploaded images
+    # Save all uploaded images to disk
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     os.makedirs(settings.GENERATED_DIR, exist_ok=True)
 
-    results = []
-    for image, product_id in zip(images, pid_list):
+    saved_paths = []
+    first_filename = None
+    for image in images:
         suffix = os.path.splitext(image.filename or "")[1] or ".jpg"
         saved_filename = f"{uuid.uuid4().hex}{suffix}"
         saved_path = os.path.join(settings.UPLOAD_DIR, saved_filename)
-
         content = await image.read()
         with open(saved_path, "wb") as f:
             f.write(content)
+        saved_paths.append(saved_path)
+        if first_filename is None:
+            first_filename = image.filename
 
-        # Create DB record
-        db_img = GeneratedImage(
-            product_id=product_id,
-            source_image_path=saved_path,
-            source_image_filename=image.filename,
-            prompt_used=prompt_text,
-            status="processing",
-        )
-        db.add(db_img)
-        db.commit()
-        db.refresh(db_img)
+    # One DB record for the whole submission
+    db_img = GeneratedImage(
+        product_id=product_id,
+        source_image_path=saved_paths[0],
+        source_image_filename=first_filename,
+        prompt_used=prompt_text,
+        status="processing",
+    )
+    db.add(db_img)
+    db.commit()
+    db.refresh(db_img)
 
-        results.append({
-            "id": db_img.id,
-            "product_id": product_id,
-            "source_path": saved_path,
-            "source_filename": image.filename,
-            "prompt": prompt_text,
-        })
-
-    # Process in background
     background_tasks.add_task(
-        _process_manual_items,
-        results,
+        _process_manual_item,
+        db_img.id,
+        saved_paths,
+        product_id,
+        prompt_text,
         api_key,
         model_name,
     )
 
     return {
-        "message": f"Processing {len(results)} image(s)",
-        "job_ids": [r["id"] for r in results],
-        "items": results,
+        "message": f"Processing {len(saved_paths)} image(s) in a single API call",
+        "job_ids": [db_img.id],
+        "items": [{"id": db_img.id, "product_id": product_id}],
     }
 
 
-def _process_manual_items(items: list, api_key: str, model_name: str):
-    """Background task to process manual generation items."""
+def _process_manual_item(
+    image_id: int,
+    source_paths: list,
+    product_id: str,
+    prompt_text: str,
+    api_key: str,
+    model_name: str,
+):
+    """Background task: send all source images to Gemini in one call."""
     from app.database import SessionLocal
 
     db = SessionLocal()
     try:
-        for item in items:
-            db_img = db.query(GeneratedImage).filter(GeneratedImage.id == item["id"]).first()
-            if not db_img:
-                continue
-            try:
-                result = generate_catalog_image(
-                    source_image_path=item["source_path"],
-                    prompt=item["prompt"],
-                    product_id=item["product_id"],
-                    output_dir=settings.GENERATED_DIR,
-                    api_key=api_key,
-                    model_name=model_name,
-                )
-                db_img.generated_image_path = result["path"]
-                db_img.generated_image_filename = result["filename"]
-                db_img.status = "completed"
-            except Exception as e:
-                logger.error(f"Failed to generate image for {item['product_id']}: {e}")
-                db_img.status = "failed"
-                db_img.error_message = str(e)
-            db.commit()
+        db_img = db.query(GeneratedImage).filter(GeneratedImage.id == image_id).first()
+        if not db_img:
+            return
+        try:
+            result = generate_catalog_image_multi(
+                source_image_paths=source_paths,
+                prompt=prompt_text,
+                product_id=product_id,
+                output_dir=settings.GENERATED_DIR,
+                api_key=api_key,
+                model_name=model_name,
+            )
+            db_img.generated_image_path = result["path"]
+            db_img.generated_image_filename = result["filename"]
+            db_img.status = "completed"
+        except Exception as e:
+            logger.error(f"Failed to generate image for {product_id}: {e}")
+            db_img.status = "failed"
+            db_img.error_message = str(e)
+        db.commit()
     finally:
         db.close()
 

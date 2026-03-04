@@ -26,6 +26,73 @@ def process_prompt(prompt: str, product_id: str) -> str:
     return prompt.replace("{Prod_id}", product_id)
 
 
+def generate_catalog_image_multi(
+    source_image_paths: list,
+    prompt: str,
+    product_id: str,
+    output_dir: str,
+    api_key: str,
+    model_name: str,
+) -> dict:
+    """
+    Generate a catalog image from multiple source images in a single API call.
+    All images are sent together as parts so the model sees them simultaneously.
+    """
+    if not api_key:
+        raise ValueError("Gemini API key is not configured. Please set it in Settings.")
+
+    processed_prompt = process_prompt(prompt, product_id)
+    client = get_client(api_key)
+
+    parts = []
+    for path in source_image_paths:
+        suffix = Path(path).suffix.lower()
+        mime_type = MIME_MAP.get(suffix, "image/jpeg")
+        with open(path, "rb") as f:
+            parts.append(types.Part.from_bytes(data=f.read(), mime_type=mime_type))
+    parts.append(types.Part.from_text(text=processed_prompt))
+
+    logger.info(
+        f"Generating catalog image for product {product_id} "
+        f"using {len(source_image_paths)} source image(s) with model {model_name}"
+    )
+
+    response = client.models.generate_content(
+        model=model_name,
+        contents=[types.Content(parts=parts)],
+        config=types.GenerateContentConfig(response_modalities=["IMAGE", "TEXT"]),
+    )
+
+    generated_image_data = None
+    generated_mime = "image/jpeg"
+    if response.candidates:
+        for part in response.candidates[0].content.parts:
+            if hasattr(part, "inline_data") and part.inline_data:
+                if part.inline_data.mime_type.startswith("image/"):
+                    generated_image_data = part.inline_data.data
+                    generated_mime = part.inline_data.mime_type
+                    break
+
+    if not generated_image_data:
+        raise ValueError(
+            "No image was returned by the AI model. "
+            "Ensure your model supports image generation output (response_modalities=['IMAGE'])."
+        )
+
+    ext_map = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+    ext = ext_map.get(generated_mime, ".jpg")
+    safe_product_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in product_id)
+    filename = f"{safe_product_id}_{uuid.uuid4().hex[:8]}{ext}"
+    output_path = os.path.join(output_dir, filename)
+
+    os.makedirs(output_dir, exist_ok=True)
+    with open(output_path, "wb") as f:
+        f.write(generated_image_data)
+
+    logger.info(f"Saved generated image: {output_path}")
+    return {"path": output_path, "filename": filename, "mime_type": generated_mime}
+
+
 def generate_catalog_image(
     source_image_path: str,
     prompt: str,
