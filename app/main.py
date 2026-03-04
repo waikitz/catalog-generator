@@ -30,6 +30,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def no_cache_js_css(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith(("/js/", "/css/")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
 # API routers
 app.include_router(batch.router)
 app.include_router(manual.router)
